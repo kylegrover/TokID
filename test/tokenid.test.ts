@@ -7,6 +7,7 @@ import {
   toUuid,
   tokenCost,
   WORDS,
+  WORDS_4096,
   DENSE_TOKENS,
 } from "../src/index.js";
 
@@ -23,6 +24,25 @@ describe("word list integrity", () => {
     for (const w of WORDS) {
       expect(w).toMatch(/^[a-z]+$/);
     }
+  });
+});
+
+describe("4096 word list integrity", () => {
+  it("has exactly 4096 words", () => {
+    expect(WORDS_4096.length).toBe(4096);
+  });
+
+  it("has no duplicates", () => {
+    expect(new Set(WORDS_4096).size).toBe(WORDS_4096.length);
+  });
+
+  it("roundtrips 128-bit values in 11 words", () => {
+    const bytes = new Uint8Array(16);
+    crypto.getRandomValues(bytes);
+    const encoded = encode(bytes, { mode: "words", wordlist: WORDS_4096 });
+    expect(encoded.split(" ").length).toBe(11);
+    const decoded = decode(encoded, 16, { mode: "words", wordlist: WORDS_4096 });
+    expect(decoded).toEqual(bytes);
   });
 });
 

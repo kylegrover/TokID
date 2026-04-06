@@ -23,24 +23,63 @@ the model already knows.
 Common English words are guaranteed single tokens across all major LLMs.
 A 2048-word vocabulary gives us 11 bits per word — the same as BIP39 crypto
 seed phrases. A 128-bit UUID becomes exactly **12 words, 12 tokens**.
+With TokID's 4096-word extended list, that drops to **11 words, 11 tokens**.
 
-| Format | 128-bit ID example | Tokens |
-|--------|-------------------|--------|
-| Hex UUID | `550e8400-e29b-41d4-a716-446655440000` | ~20 |
-| Base64 | `VQ6EAOKbQdSnFkRmVUQAAA` | ~12 |
-| **TokID (words)** | `energy film harvest letter oak pilot quest river solar tent urban wave` | **12** |
-| **TokID (dense)** | `FoxGumHatIceJamKeyLapMapNetOakPanRagRamRanRapRat` | **~16** |
+Measured across 5 tokenizers (GPT-4, GPT-4o, Gemma 2, Mistral, Qwen 2.5),
+200 random 128-bit IDs:
+
+| Format | Example | Avg tokens | vs UUID |
+|--------|---------|-----------|---------|
+| Hex UUID | `4052a6c6-f59f-dc73-2097-e0e3a5cef375` | 28.7 | — |
+| Hex (bare) | `4052a6c6f59fdc732097e0e3a5cef375` | 24.8 | -14% |
+| Base64 | `QFKmxvWf3HMgl+Djpc7zdQ==` | 17.1 | -39% |
+| BIP39 | `advice citizen only team panther toe sight cool athlete spray design huge` | 12.9 | -54% |
+| **TokID words** | `admin college onclick stage outlined suite retrieve container articles selling detect includes` | **12.0** | **-57%** |
+| TokID dense | `DidAddHadCarOatPitDimRanPitGumNunHitBoyButArkHay` | 20.4 | -27% |
+
+TokID words/2048 is a **constant 12 tokens** — zero variance across all
+tokenizers. BIP39 averages 12.9 but leaks up to 14.4 on Mistral's smaller
+vocabulary because not all BIP39 words are single tokens in every model.
+
+### TokID vs BIP39
+
+BIP39 was designed for cryptocurrency seed phrases, not for LLMs. It turns
+out to be surprisingly token-efficient (it uses common English words), but
+it wasn't *optimized* for cross-model token consistency. TokID's advantages:
+
+| | BIP39 | TokID/2048 | TokID/4096 |
+|---|---|---|---|
+| Avg tokens (128-bit) | 12.9 | **12.0** | **11.0** |
+| Variance across models | 12.1 – 14.4 | 12.0 – 12.0 | 11.0 – 11.0 |
+| Guaranteed single-token | No | Yes | Yes |
+| Savings vs UUID | -54% | -57% | -61% |
+| Savings vs BIP39 | — | -7% | -14% |
+
+The 4096-word list includes some BPE fragments alongside real words, trading
+a bit of human-readability for that extra token of efficiency. The 2048-word
+list is the sweet spot if readability matters.
+
+## Tokenization Demo
+
+The image below shows how the example strings from the table get split into tokens in the OpenAI tokenizer UI. It highlights why TokID words are more predictable and efficient than UUIDs or Base64 when an LLM tokenizes IDs.
+
+![Tokenization demo showing OpenAI tokenizer splitting examples into tokens](tokenizing-demo.png)
 
 ## Modes
 
 ### `words` (default) — guaranteed efficiency
 
-Space-separated common English words from a curated 2048-word list.
+Space-separated tokens from a verified cross-model word list.
 
-- **11 bits per word**, 12 words per 128-bit ID
-- Every word is a single token in GPT-4, Claude, Llama, Gemma
-- Human-readable, copy-pasteable
-- The same concept as BIP39 seed phrases
+Ships with two list sizes:
+- **`WORDS` (2048)** — 11 bits/word, **12 words** per 128-bit ID. Mostly
+  real English words. Best balance of readability and efficiency.
+- **`WORDS_4096` (4096)** — 12 bits/word, **11 words** per 128-bit ID.
+  Includes some BPE fragments. Maximum token efficiency.
+
+Both lists are verified as single tokens across GPT-4, GPT-4o, Gemma 2,
+Mistral 7B, and Qwen 2.5. Zero variance — every ID costs exactly the
+predicted number of tokens in every model.
 
 ### `dense` — experimental, compact
 
@@ -58,19 +97,19 @@ Standard hex encoding, for comparison and interop.
 ## Usage
 
 ```typescript
-import { generate, encode, decode, fromUuid, toUuid, tokenCost } from "tokid";
+import { generate, encode, decode, fromUuid, toUuid, tokenCost, WORDS_4096 } from "tokid";
 
-// Generate a random 128-bit token ID
+// Generate a random 128-bit token ID (12 tokens, default 2048-word list)
 const id = generate();
-// => "energy film harvest letter oak pilot quest river solar tent urban wave"
+// => "admin college onclick stage outlined suite retrieve container articles selling detect includes"
 
-// Generate in dense mode
-const dense = generate({ mode: "dense" });
-// => "FoxGumHatIceJamKeyLapMapNetOakPanRagRamRanRapRat"
+// Use the 4096-word list for 11 tokens instead of 12
+const id11 = generate({ wordlist: WORDS_4096 });
+// => "ann relative nome nome remarks now would extract channel dependent clin"
 
 // Generate a shorter 64-bit ID
 const short = generate({ bits: 64 });
-// => "apple river quantum velocity chair mountain"
+// => "advance capacity career fast making member"
 
 // Encode/decode raw bytes
 const bytes = new Uint8Array(16);
@@ -139,7 +178,7 @@ But if your system does any of the following, token-efficient IDs help:
 - **RAG systems** that include document IDs for citation/attribution
 
 For reference, replacing hex UUIDs with TokID words mode saves
-**~8-13 tokens per ID**. In a prompt with 50 IDs, that's 400-650 tokens
+**~17 tokens per ID**. In a prompt with 50 IDs, that's ~850 tokens
 reclaimed — roughly a page of useful context.
 
 ## API
