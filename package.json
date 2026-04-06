@@ -14,7 +14,9 @@
   "scripts": {
     "build": "tsc",
     "test": "vitest run",
-    "test:watch": "vitest"
+    "test:watch": "vitest",
+    "extract": ".venv/Scripts/python scripts/extract.py",
+    "extract:verify": ".venv/Scripts/python scripts/extract.py --verify src/words.ts"
   },
   "keywords": [
     "token",
